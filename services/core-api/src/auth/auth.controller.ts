@@ -1,7 +1,7 @@
 import { Controller, Post, Body, HttpCode } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
-import { IsEmail, IsString, MinLength, IsOptional, IsIn } from 'class-validator';
+import { IsEmail, IsString, MinLength, IsOptional, IsIn, IsNumber } from 'class-validator';
 
 export class RegisterDto {
   @IsEmail() email: string;
@@ -10,6 +10,12 @@ export class RegisterDto {
   @IsOptional() @IsString() phone?: string;
   @IsIn(['DONOR', 'HOSPITAL']) role: string;
   @IsOptional() @IsString() bloodGroup?: string;
+  @IsOptional() @IsNumber() lat?: number;
+  @IsOptional() @IsNumber() lng?: number;
+  @IsOptional() @IsString() address?: string;
+  @IsOptional() @IsString() city?: string;
+  @IsOptional() @IsString() state?: string;
+  @IsOptional() @IsString() pincode?: string;
 }
 
 export class LoginDto {

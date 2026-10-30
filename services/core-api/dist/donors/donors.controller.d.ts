@@ -6,6 +6,19 @@ export declare class UpdateLocationDto {
 export declare class UpdateAvailabilityDto {
     status: 'ACTIVE' | 'INACTIVE';
 }
+export declare class AdminUpdateDonorDto {
+    name?: string;
+    phone?: string;
+    bloodGroup?: string;
+    status?: 'ACTIVE' | 'INACTIVE';
+    lat?: number;
+    lng?: number;
+    address?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
+    locationSource?: 'GPS' | 'MANUAL';
+}
 export declare class DonorsController {
     private donorsService;
     constructor(donorsService: DonorsService);
@@ -15,4 +28,9 @@ export declare class DonorsController {
     findOne(id: string): Promise<any>;
     updateLocation(req: any, dto: UpdateLocationDto): Promise<void>;
     updateAvailability(req: any, dto: UpdateAvailabilityDto): Promise<any>;
+    adminUpdateDonor(id: string, dto: AdminUpdateDonorDto): Promise<any>;
+    deleteDonor(id: string): Promise<{
+        success: boolean;
+        id: string;
+    }>;
 }

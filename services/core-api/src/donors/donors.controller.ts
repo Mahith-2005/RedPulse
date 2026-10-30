@@ -1,8 +1,8 @@
-import { Controller, Get, Patch, Body, UseGuards, Request, Param } from '@nestjs/common';
+import { Controller, Get, Patch, Delete, Body, UseGuards, Request, Param } from '@nestjs/common';
 import { DonorsService } from './donors.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
-import { IsNumber, IsIn, IsOptional } from 'class-validator';
+import { IsNumber, IsIn, IsOptional, IsString } from 'class-validator';
 
 export class UpdateLocationDto {
   @IsNumber() lat: number;
@@ -11,6 +11,20 @@ export class UpdateLocationDto {
 
 export class UpdateAvailabilityDto {
   @IsIn(['ACTIVE', 'INACTIVE']) status: 'ACTIVE' | 'INACTIVE';
+}
+
+export class AdminUpdateDonorDto {
+  @IsOptional() @IsString() name?: string;
+  @IsOptional() @IsString() phone?: string;
+  @IsOptional() @IsString() bloodGroup?: string;
+  @IsOptional() @IsIn(['ACTIVE', 'INACTIVE']) status?: 'ACTIVE' | 'INACTIVE';
+  @IsOptional() @IsNumber() lat?: number;
+  @IsOptional() @IsNumber() lng?: number;
+  @IsOptional() @IsString() address?: string;
+  @IsOptional() @IsString() city?: string;
+  @IsOptional() @IsString() state?: string;
+  @IsOptional() @IsString() pincode?: string;
+  @IsOptional() @IsIn(['GPS', 'MANUAL']) locationSource?: 'GPS' | 'MANUAL';
 }
 
 @ApiTags('Donors')
@@ -54,5 +68,17 @@ export class DonorsController {
   @ApiOperation({ summary: 'Toggle donor availability (ACTIVE/INACTIVE)' })
   updateAvailability(@Request() req, @Body() dto: UpdateAvailabilityDto) {
     return this.donorsService.updateAvailability(req.user.id, dto.status);
+  }
+
+  @Patch(':id')
+  @ApiOperation({ summary: 'Admin update donor details (status, name, phone, blood group)' })
+  adminUpdateDonor(@Param('id') id: string, @Body() dto: AdminUpdateDonorDto) {
+    return this.donorsService.updateDonor(id, dto);
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: 'Admin delete a donor node' })
+  deleteDonor(@Param('id') id: string) {
+    return this.donorsService.deleteDonor(id);
   }
 }

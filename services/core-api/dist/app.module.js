@@ -17,6 +17,7 @@ const matching_module_1 = require("./matching/matching.module");
 const tracking_module_1 = require("./tracking/tracking.module");
 const notifications_module_1 = require("./notifications/notifications.module");
 const database_module_1 = require("./database/database.module");
+const admin_module_1 = require("./admin/admin.module");
 const app_controller_1 = require("./app.controller");
 const app_service_1 = require("./app.service");
 const oracle_controller_1 = require("./oracle.controller");
@@ -29,6 +30,7 @@ exports.AppModule = AppModule = __decorate([
             config_1.ConfigModule.forRoot({ isGlobal: true, envFilePath: '../../.env' }),
             database_module_1.DatabaseModule,
             auth_module_1.AuthModule,
+            admin_module_1.AdminModule,
             donors_module_1.DonorsModule,
             requests_module_1.RequestsModule,
             hospitals_module_1.HospitalsModule,

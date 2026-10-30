@@ -17,4 +17,7 @@ export declare class MailService {
         overrideEmail?: string;
     }): Promise<void>;
     sendEmergencySms(phone: string, message: string, overridePhone?: string): Promise<void>;
+    sendRegistrationPendingEmail(to: string, name: string, bloodGroup?: string): Promise<void>;
+    sendAccountApprovedEmail(to: string, name: string): Promise<void>;
+    private dispatchGenericEmail;
 }

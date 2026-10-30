@@ -2,6 +2,7 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BLOOD_COMPATIBILITY = void 0;
 exports.getCompatibleDonorGroups = getCompatibleDonorGroups;
+exports.isBloodCompatible = isBloodCompatible;
 exports.scoreDonor = scoreDonor;
 exports.BLOOD_COMPATIBILITY = {
     'A+': ['A+', 'A-', 'O+', 'O-'],
@@ -15,6 +16,9 @@ exports.BLOOD_COMPATIBILITY = {
 };
 function getCompatibleDonorGroups(recipientGroup) {
     return exports.BLOOD_COMPATIBILITY[recipientGroup] ?? [recipientGroup];
+}
+function isBloodCompatible(donorGroup, recipientGroup) {
+    return getCompatibleDonorGroups(recipientGroup).includes(donorGroup);
 }
 function scoreDonor(donor, maxRadius) {
     const distanceScore = Math.max(0, 1 - donor.distance_km / maxRadius);

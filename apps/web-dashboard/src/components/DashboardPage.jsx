@@ -6,7 +6,7 @@ import MagicBento from './MagicBento.jsx';
 
 const LiveMap = lazy(() => import('./LiveMap.jsx'));
 
-export default function DashboardPage({ requests, stats, tracking, onTrigger }) {
+export default function DashboardPage({ requests = [], stats, tracking, onTrigger }) {
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [responses, setResponses] = useState([]);
 
@@ -65,40 +65,40 @@ export default function DashboardPage({ requests, stats, tracking, onTrigger }) 
       title: 'Active Emergencies',
       description: 'Critical pending fulfillment',
       value: activeRequests.length,
-      glowColor: '255, 95, 95', // Vivid Pastel Red
-      color: '#FF5F5F',
+      glowColor: '225, 29, 72',
+      color: '#e11d48',
     },
     {
       label: 'Operations',
       title: 'Donors Online',
       description: 'Authenticated responders',
       value: stats?.active_donors ?? '8',
-      glowColor: '95, 255, 95', // Vivid Pastel Green
-      color: '#5FFF5F',
+      glowColor: '5, 150, 105',
+      color: '#059669',
     },
     {
       label: 'Fulfilled',
       title: 'Delivered Today',
       description: 'Units successfully transported',
       value: stats?.fulfilled_today ?? '12',
-      glowColor: '95, 159, 255', // Vivid Pastel Blue
-      color: '#5F9FFF',
+      glowColor: '37, 99, 235',
+      color: '#2563eb',
     },
     {
       label: 'Efficiency',
       title: 'Avg Response',
       description: 'Alert to target match time',
       value: stats?.avg_fulfillment_minutes ? `${Math.round(stats.avg_fulfillment_minutes)}m` : '4.2m',
-      glowColor: '255, 255, 95', // Vivid Pastel Yellow
-      color: '#FFFF5F',
+      glowColor: '217, 119, 6',
+      color: '#d97706',
     },
     {
       label: 'Security',
       title: 'System Node',
       description: 'AES-256 Encrypted Layer',
       value: 'CORE',
-      glowColor: '159, 95, 255', // Vivid Pastel Purple
-      color: '#9F5FFF',
+      glowColor: '124, 58, 237',
+      color: '#7c3aed',
     }
   ];
 
@@ -130,10 +130,10 @@ export default function DashboardPage({ requests, stats, tracking, onTrigger }) 
       <main className="dashboard-grid">
         <div className="dashboard-main">
           <div className="card glass spotlight-card" style={{ padding: 0, overflow: 'hidden' }}>
-            <div className="card-title" style={{ padding: '24px 24px 0' }}>🛰 Global Scanning Matrix</div>
+            <div className="card-title" style={{ padding: '24px 24px 0' }}>Global Scanning Matrix</div>
             <div className="map-container" style={{ border: '1px solid var(--glass-border)', borderRadius: '12px' }}>
               <Suspense fallback={<div style={{ height: '300px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>Initializing Map Layer...</div>}>
-                <LiveMap requests={activeRequests} trackingData={tracking} />
+                <LiveMap requests={activeRequests} selectedRequest={selectedRequest} trackingData={tracking} />
               </Suspense>
             </div>
           </div>

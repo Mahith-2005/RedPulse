@@ -8,6 +8,7 @@ import { MatchingModule } from './matching/matching.module';
 import { TrackingModule } from './tracking/tracking.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { DatabaseModule } from './database/database.module';
+import { AdminModule } from './admin/admin.module';
 
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -18,6 +19,7 @@ import { OracleController } from './oracle.controller';
     ConfigModule.forRoot({ isGlobal: true, envFilePath: '../../.env' }),
     DatabaseModule,
     AuthModule,
+    AdminModule,
     DonorsModule,
     RequestsModule,
     HospitalsModule,

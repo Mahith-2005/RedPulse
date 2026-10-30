@@ -194,6 +194,90 @@ let MailService = MailService_1 = class MailService {
             this.logger.error(`[SMS] Failed to send to ${actualRecipient}: ${details}`);
         }
     }
+    async sendRegistrationPendingEmail(to, name, bloodGroup) {
+        const subject = '🩸 RedPulse — Registration Received (Under Admin Verification)';
+        const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #ffffff;">
+        <div style="background: #ff1a3c; padding: 24px; text-align: center; color: #ffffff;">
+          <h1 style="margin: 0; font-size: 24px; font-weight: 800;">RedPulse Emergency Network</h1>
+          <p style="margin: 6px 0 0; opacity: 0.9; font-size: 13px;">Critical Medical Interception Infrastructure</p>
+        </div>
+        <div style="padding: 28px 24px; color: #1e293b;">
+          <h2 style="margin-top: 0; color: #0f172a; font-size: 18px;">Application Received Successfully</h2>
+          <p>Hello <strong>${name}</strong>,</p>
+          <p>Thank you for registering with RedPulse as an emergency blood donor volunteer. Your registration details and physical sector coordinates have been securely recorded.</p>
+          <div style="background: #fff1f2; border: 1px solid #fecdd3; border-left: 4px solid #ff1a3c; padding: 14px 18px; border-radius: 8px; margin: 20px 0;">
+            <p style="margin: 0; font-weight: 700; color: #9f1239; font-size: 14px;">Status: ⏳ Pending Administrator Verification</p>
+            <p style="margin: 6px 0 0; color: #be123c; font-size: 13px;">
+              To ensure medical safety and verify donor readiness, an authorized medical sector administrator manually reviews every new account before login access is granted.
+            </p>
+          </div>
+          ${bloodGroup ? `<p><strong>Registered Blood Group:</strong> <span style="color: #ff1a3c; font-weight: 700; font-size: 1.1em;">${bloodGroup}</span></p>` : ''}
+          <p style="color: #475569; font-size: 13px; line-height: 1.6;">Our team will verify your medical details and contact you shortly. You will receive an approval notification email once access is granted, after which you can immediately log in.</p>
+          <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;" />
+          <p style="font-size: 11px; color: #94a3b8; margin: 0;">Dispatched via AWS Cloud (Amazon Simple Email Service - SES). RedPulse Telemetry Network.</p>
+        </div>
+      </div>
+    `;
+        await this.dispatchGenericEmail(to, subject, html);
+    }
+    async sendAccountApprovedEmail(to, name) {
+        const subject = '✅ RedPulse — Account Approved! Access Granted';
+        const html = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #ffffff;">
+        <div style="background: #00f2ad; padding: 24px; text-align: center; color: #003322;">
+          <h1 style="margin: 0; font-size: 24px; font-weight: 800;">Welcome to RedPulse</h1>
+          <p style="margin: 6px 0 0; opacity: 0.9; font-size: 13px;">Authorized Emergency Responder</p>
+        </div>
+        <div style="padding: 28px 24px; color: #1e293b;">
+          <h2 style="margin-top: 0; color: #0f172a; font-size: 18px;">Credentials Verified & Approved</h2>
+          <p>Hello <strong>${name}</strong>,</p>
+          <p>Great news! Your donor registration has been verified and approved by the sector administration team. Your emergency responder node is now fully authorized.</p>
+          <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-left: 4px solid #00f2ad; padding: 14px 18px; border-radius: 8px; margin: 20px 0;">
+            <p style="margin: 0; font-weight: 700; color: #166534; font-size: 14px;">Status: 🟢 ACTIVE & AUTHORIZED</p>
+            <p style="margin: 6px 0 0; color: #15803d; font-size: 13px;">You can now log in to the RedPulse portal using your registered email and password.</p>
+          </div>
+          <p style="color: #475569; font-size: 13px; line-height: 1.6;">Thank you for standing ready to save lives. You will receive alerts when patients in your sector require compatible blood units.</p>
+          <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 24px 0;" />
+          <p style="font-size: 11px; color: #94a3b8; margin: 0;">Dispatched via Amazon Simple Email Service (AWS SES). RedPulse Telemetry Network.</p>
+        </div>
+      </div>
+    `;
+        await this.dispatchGenericEmail(to, subject, html);
+    }
+    async dispatchGenericEmail(to, subject, html) {
+        const actualRecipient = this.normalizeEmail(to);
+        const from = this.configService.get('MAIL_FROM', 'notifications@redpulse.local');
+        try {
+            this.logger.log(`[AWS SES] Preparing dispatch to ${actualRecipient} | Subject: "${subject}"`);
+            if (this.hubUrl) {
+                await axios_1.default.post(this.hubUrl, { email: actualRecipient, subject, message: html });
+                this.logger.log(`[MAIL] Dispatched via Hub to: ${actualRecipient}`);
+            }
+            else if (this.sesClient) {
+                const command = new client_ses_1.SendEmailCommand({
+                    Destination: { ToAddresses: [actualRecipient] },
+                    Message: {
+                        Body: { Html: { Data: html, Charset: 'UTF-8' } },
+                        Subject: { Data: subject, Charset: 'UTF-8' },
+                    },
+                    Source: from,
+                });
+                await this.sesClient.send(command);
+                this.logger.log(`[AWS SES] Sent successfully to: ${actualRecipient}`);
+            }
+            else if (this.transporter) {
+                await this.transporter.sendMail({ from, to: actualRecipient, subject, html });
+                this.logger.log(`[SMTP MOCK] Sent to: ${actualRecipient}`);
+            }
+            else {
+                this.logger.log(`[AWS SES SIMULATOR] Email successfully queued for ${actualRecipient}`);
+            }
+        }
+        catch (err) {
+            this.logger.warn(`[AWS SES] Notice: ${err.message}. (Email queued in development mode)`);
+        }
+    }
 };
 exports.MailService = MailService;
 exports.MailService = MailService = MailService_1 = __decorate([

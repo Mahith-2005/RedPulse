@@ -25,6 +25,15 @@ let HospitalsController = class HospitalsController {
     findAll() {
         return this.hospitalsService.findAll();
     }
+    searchStock(bloodGroup, unitsNeeded, lat, lng, excludeHospitalId) {
+        return this.hospitalsService.searchStockAcrossHospitals({
+            bloodGroup: bloodGroup || 'O+',
+            unitsNeeded: unitsNeeded ? parseInt(unitsNeeded) : 1,
+            lat: lat ? parseFloat(lat) : 19.0760,
+            lng: lng ? parseFloat(lng) : 72.8777,
+            excludeHospitalId,
+        });
+    }
     getStats() {
         return this.hospitalsService.getStats();
     }
@@ -40,6 +49,26 @@ let HospitalsController = class HospitalsController {
     }
     getDashboardById(id) {
         return this.hospitalsService.getDashboardData(id);
+    }
+    createHospital(dto) {
+        return this.hospitalsService.createHospital(dto);
+    }
+    updateHospital(id, dto) {
+        return this.hospitalsService.updateHospital(id, dto);
+    }
+    deleteHospital(id) {
+        return this.hospitalsService.deleteHospital(id);
+    }
+    getStockHistory(id) {
+        return this.hospitalsService.getStockHistory(id);
+    }
+    recordStockTransaction(id, dto, req) {
+        const units = dto.units !== undefined ? Number(dto.units) : (dto.deltaUnits !== undefined ? Number(dto.deltaUnits) : 0);
+        return this.hospitalsService.restockHospital(id, {
+            ...dto,
+            units,
+            createdBy: req.user?.email || req.user?.name || 'ADMIN'
+        });
     }
     updateStock(req, dto) {
         return this.hospitalsService.findByUserId(req.user.id)
@@ -72,6 +101,18 @@ __decorate([
     __metadata("design:paramtypes", []),
     __metadata("design:returntype", void 0)
 ], HospitalsController.prototype, "findAll", null);
+__decorate([
+    (0, common_1.Get)('stock-search'),
+    (0, swagger_1.ApiOperation)({ summary: 'Search available and compatible blood stock across all registered hospitals' }),
+    __param(0, (0, common_1.Query)('bloodGroup')),
+    __param(1, (0, common_1.Query)('unitsNeeded')),
+    __param(2, (0, common_1.Query)('lat')),
+    __param(3, (0, common_1.Query)('lng')),
+    __param(4, (0, common_1.Query)('excludeHospitalId')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, String, String, String, String]),
+    __metadata("design:returntype", void 0)
+], HospitalsController.prototype, "searchStock", null);
 __decorate([
     (0, common_1.Get)('stats'),
     (0, swagger_1.ApiOperation)({ summary: 'Platform-wide stats (active requests, donors, fulfillment rate)' }),
@@ -111,6 +152,49 @@ __decorate([
     __metadata("design:paramtypes", [String]),
     __metadata("design:returntype", void 0)
 ], HospitalsController.prototype, "getDashboardById", null);
+__decorate([
+    (0, common_1.Post)(),
+    (0, swagger_1.ApiOperation)({ summary: 'Register a new hospital facility node' }),
+    __param(0, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", void 0)
+], HospitalsController.prototype, "createHospital", null);
+__decorate([
+    (0, common_1.Patch)(':id'),
+    (0, swagger_1.ApiOperation)({ summary: 'Update hospital facility attributes (address, coordinates, phone, stock)' }),
+    __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:returntype", void 0)
+], HospitalsController.prototype, "updateHospital", null);
+__decorate([
+    (0, common_1.Delete)(':id'),
+    (0, swagger_1.ApiOperation)({ summary: 'Delete a hospital facility from network' }),
+    __param(0, (0, common_1.Param)('id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", void 0)
+], HospitalsController.prototype, "deleteHospital", null);
+__decorate([
+    (0, common_1.Get)(':id/stock-history'),
+    (0, swagger_1.ApiOperation)({ summary: 'Get inventory transaction audit history' }),
+    __param(0, (0, common_1.Param)('id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", void 0)
+], HospitalsController.prototype, "getStockHistory", null);
+__decorate([
+    (0, common_1.Post)(':id/stock-transaction'),
+    (0, swagger_1.ApiOperation)({ summary: 'Log a formal blood stock restock, reduction, or adjustment' }),
+    __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, common_1.Body)()),
+    __param(2, (0, common_1.Request)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object, Object]),
+    __metadata("design:returntype", void 0)
+], HospitalsController.prototype, "recordStockTransaction", null);
 __decorate([
     (0, common_1.Patch)('me/blood-stock'),
     (0, swagger_1.ApiOperation)({ summary: 'Update hospital blood inventory' }),

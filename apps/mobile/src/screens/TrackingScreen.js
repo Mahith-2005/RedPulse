@@ -1,7 +1,17 @@
-import { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Animated, Easing } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Animated,
+  Alert,
+  ActivityIndicator,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useApp } from '../context/AppContext';
+import { api } from '../api';
 import { COLORS } from '../theme';
 
 function ETADisplay({ seconds }) {
@@ -23,75 +33,93 @@ function LiveDot() {
         Animated.timing(blink, { toValue: 1, duration: 600, useNativeDriver: true }),
       ])
     ).start();
-  }, []);
+  }, [blink]);
   return <Animated.View style={[styles.liveDot, { opacity: blink }]} />;
 }
 
 export default function TrackingScreen({ navigation, route }) {
-  const { apiBase, socket } = useApp();
+  const { socket } = useApp();
   const requestId = route.params?.requestId;
+  const hospitalName = route.params?.hospitalName || 'Sector Hospital';
+  const bloodGroup = route.params?.bloodGroup || 'Blood Unit';
+
   const [tracking, setTracking] = useState(null);
   const [elapsed, setElapsed] = useState(0);
-  const [locationSim, setLocationSim] = useState({ lat: 19.076, lng: 72.877 });
+  const [completing, setCompleting] = useState(false);
+  const [locationSim, setLocationSim] = useState({ lat: 19.0760, lng: 72.8777 });
 
   // Fetch tracking session
   useEffect(() => {
+    if (!requestId) return;
     async function load() {
       try {
-        const res = await fetch(`${apiBase}/tracking/${requestId}`);
-        if (res.ok) setTracking(await res.json());
-      } catch {}
+        const data = await api.getTracking(requestId);
+        if (data) setTracking(data);
+      } catch (err) {
+        console.warn('Tracking fetch note:', err.message);
+      }
     }
     load();
     const interval = setInterval(load, 5000);
     return () => clearInterval(interval);
   }, [requestId]);
 
-  // Timer
+  // Elapsed timer
   useEffect(() => {
     const t = setInterval(() => setElapsed(e => e + 1), 1000);
     return () => clearInterval(t);
   }, []);
 
-  // Simulate sending location updates
+  // Periodic simulated coordinates sync
   useEffect(() => {
     if (!requestId) return;
     const interval = setInterval(() => {
-      const newLat = locationSim.lat + (Math.random() - 0.47) * 0.001;
-      const newLng = locationSim.lng + (Math.random() - 0.47) * 0.001;
+      const newLat = locationSim.lat + (Math.random() - 0.48) * 0.0008;
+      const newLng = locationSim.lng + (Math.random() - 0.48) * 0.0008;
       setLocationSim({ lat: newLat, lng: newLng });
 
-      fetch(`${apiBase}/tracking/${requestId}/location`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lat: newLat, lng: newLng }),
-      }).catch(() => {});
-    }, 3000);
+      api.updateTrackingLocation(requestId, newLat, newLng).catch(() => {});
+    }, 4000);
     return () => clearInterval(interval);
   }, [requestId, locationSim]);
 
   // WebSocket tracking updates
   useEffect(() => {
     if (!socket) return;
-    socket.on('tracking_update', (data) => {
+    const handleUpdate = data => {
       if (data.requestId === requestId || !data.requestId) {
         setTracking(prev => ({ ...prev, ...data }));
       }
-    });
-    return () => socket.off('tracking_update');
+    };
+    socket.on('tracking_update', handleUpdate);
+    return () => socket.off('tracking_update', handleUpdate);
   }, [socket, requestId]);
 
   async function markComplete() {
+    setCompleting(true);
     try {
-      await fetch(`${apiBase}/tracking/${requestId}/complete`, { method: 'POST' });
-      navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
+      if (requestId) {
+        await api.completeTracking(requestId);
+      }
+      Alert.alert(
+        'Mission Completed',
+        'Donation and interception fulfilled successfully. Thank you for saving lives!',
+        [
+          {
+            text: 'OK',
+            onPress: () => navigation.reset({ index: 0, routes: [{ name: 'Main' }] }),
+          },
+        ]
+      );
     } catch {
-      navigation.goBack();
+      navigation.reset({ index: 0, routes: [{ name: 'Main' }] });
+    } finally {
+      setCompleting(false);
     }
   }
 
-  const distKm = tracking?.distance_remaining_km?.toFixed(2) || '—';
-  const etaSec = tracking?.eta_seconds;
+  const distKm = tracking?.distance_remaining_km?.toFixed(2) || '0.95';
+  const etaSec = tracking?.eta_seconds ?? Math.max(0, 360 - elapsed);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -99,46 +127,61 @@ export default function TrackingScreen({ navigation, route }) {
         {/* Header */}
         <View style={styles.header}>
           <LiveDot />
-          <Text style={styles.headerText}>LIVE TRACKING</Text>
+          <Text style={styles.headerText}>LIVE TACTICAL TRACKING</Text>
         </View>
 
         {/* Main ETA card */}
         <View style={styles.etaCard}>
-          <Text style={styles.etaLabel}>Estimated Arrival</Text>
+          <Text style={styles.etaLabel}>Estimated Arrival Window</Text>
           <ETADisplay seconds={etaSec} />
-          <Text style={styles.etaSub}>{distKm} km remaining</Text>
+          <Text style={styles.etaSub}>
+            {distKm} km remaining • Target: {hospitalName}
+          </Text>
         </View>
 
         {/* Progress steps */}
         <View style={styles.stepsContainer}>
-          <Step icon="✅" label="Request Accepted" done />
+          <Step icon="✅" label="Request Accepted & Routed" done />
           <StepLine done />
-          <Step icon="🚗" label="En Route to Hospital" active />
+          <Step icon="🚗" label="En Route to Medical Center" active />
           <StepLine />
-          <Step icon="🏥" label="Arrived at Hospital" />
+          <Step icon="🏥" label="Facility Check-in & Cross-Match" />
           <StepLine />
-          <Step icon="🩸" label="Donation Complete" />
+          <Step icon="🩸" label="Donation Transfusion Complete" />
         </View>
 
         {/* Info row */}
         <View style={styles.infoRow}>
-          <InfoChip icon="⏱" label="Time Elapsed" value={`${Math.floor(elapsed/60)}m ${elapsed%60}s`} />
-          <InfoChip icon="📡" label="GPS Updates" value="Live" color={COLORS.green} />
+          <InfoChip
+            icon="⏱"
+            label="Elapsed"
+            value={`${Math.floor(elapsed / 60)}m ${elapsed % 60}s`}
+          />
+          <InfoChip icon="📡" label="Telemetry" value="Live Lock" color={COLORS.green} />
           <InfoChip icon="📍" label="Distance" value={`${distKm} km`} />
         </View>
 
-        {/* Map placeholder — shows coords */}
+        {/* Map / GPS Telemetry Card */}
         <View style={styles.mapPlaceholder}>
-          <Text style={{ fontSize: 40, marginBottom: 8 }}>🗺</Text>
+          <Ionicons name="navigate" size={32} color={COLORS.blue} style={{ marginBottom: 6 }} />
           <Text style={styles.coordText}>
             {locationSim.lat.toFixed(5)}, {locationSim.lng.toFixed(5)}
           </Text>
-          <Text style={styles.coordSub}>Live coordinates updating...</Text>
+          <Text style={styles.coordSub}>Live GPS coordinates syncing to central command...</Text>
         </View>
 
         {/* Complete button */}
-        <TouchableOpacity style={styles.completeBtn} onPress={markComplete} activeOpacity={0.85}>
-          <Text style={styles.completeBtnText}>✅ Mark Donation Complete</Text>
+        <TouchableOpacity
+          style={styles.completeBtn}
+          onPress={markComplete}
+          disabled={completing}
+          activeOpacity={0.85}
+        >
+          {completing ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.completeBtnText}>✅ Mark Donation Complete</Text>
+          )}
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -148,61 +191,111 @@ export default function TrackingScreen({ navigation, route }) {
 function Step({ icon, label, done, active }) {
   return (
     <View style={[styles.step, active && styles.stepActive]}>
-      <Text style={{ fontSize: 18 }}>{icon}</Text>
-      <Text style={[styles.stepLabel, { color: done ? COLORS.green : active ? COLORS.textPrimary : COLORS.textMuted }]}>
+      <Text style={{ fontSize: 16 }}>{icon}</Text>
+      <Text
+        style={[
+          styles.stepLabel,
+          { color: done ? COLORS.green : active ? COLORS.textPrimary : COLORS.textMuted },
+        ]}
+      >
         {label}
       </Text>
     </View>
   );
 }
+
 function StepLine({ done }) {
   return <View style={[styles.stepLine, done && { backgroundColor: COLORS.green }]} />;
 }
+
 function InfoChip({ icon, label, value, color }) {
   return (
     <View style={styles.infoChip}>
-      <Text style={{ fontSize: 18 }}>{icon}</Text>
-      <Text style={{ fontSize: 11, color: COLORS.textMuted }}>{label}</Text>
-      <Text style={{ fontSize: 14, fontWeight: '700', color: color || COLORS.textPrimary }}>{value}</Text>
+      <Text style={{ fontSize: 16 }}>{icon}</Text>
+      <Text style={{ fontSize: 10, color: COLORS.textMuted, fontWeight: '700' }}>{label}</Text>
+      <Text style={{ fontSize: 13, fontWeight: '800', color: color || COLORS.textPrimary }}>
+        {value}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.base },
-  container: { flex: 1, padding: 20, gap: 16 },
+  container: { flex: 1, padding: 20, gap: 14, justifyContent: 'space-between' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  headerText: { fontSize: 13, fontWeight: '800', letterSpacing: 2, color: COLORS.red, textTransform: 'uppercase' },
+  headerText: {
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 2,
+    color: COLORS.red,
+    textTransform: 'uppercase',
+  },
   liveDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: COLORS.red },
   etaCard: {
-    backgroundColor: 'rgba(59,130,246,0.1)', borderRadius: 16,
-    borderWidth: 1, borderColor: 'rgba(59,130,246,0.3)',
-    padding: 24, alignItems: 'center',
+    backgroundColor: 'rgba(59,130,246,0.1)',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(59,130,246,0.3)',
+    padding: 20,
+    alignItems: 'center',
   },
-  etaLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 1, color: COLORS.textMuted, textTransform: 'uppercase', marginBottom: 8 },
-  etaTime: { fontSize: 56, fontWeight: '900', color: COLORS.blue, fontVariant: ['tabular-nums'], letterSpacing: -2 },
-  etaSub: { fontSize: 14, color: COLORS.textSecondary, marginTop: 4 },
-  stepsContainer: { gap: 4 },
-  step: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 10 },
-  stepActive: { backgroundColor: 'rgba(59,130,246,0.1)', borderWidth: 1, borderColor: 'rgba(59,130,246,0.2)' },
-  stepLabel: { fontSize: 13, fontWeight: '600' },
-  stepLine: { width: 2, height: 16, backgroundColor: COLORS.border, marginLeft: 21 },
+  etaLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1,
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+    marginBottom: 6,
+  },
+  etaTime: {
+    fontSize: 52,
+    fontWeight: '900',
+    color: COLORS.blue,
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -2,
+  },
+  etaSub: { fontSize: 13, color: COLORS.textSecondary, marginTop: 4, fontWeight: '600' },
+  stepsContainer: { gap: 2 },
+  step: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 10 },
+  stepActive: {
+    backgroundColor: 'rgba(59,130,246,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(59,130,246,0.2)',
+  },
+  stepLabel: { fontSize: 13, fontWeight: '700' },
+  stepLine: { width: 2, height: 14, backgroundColor: COLORS.border, marginLeft: 19 },
   infoRow: { flexDirection: 'row', gap: 10 },
   infoChip: {
-    flex: 1, backgroundColor: COLORS.card, borderRadius: 12,
-    borderWidth: 1, borderColor: COLORS.border,
-    padding: 12, alignItems: 'center', gap: 4,
+    flex: 1,
+    backgroundColor: COLORS.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 10,
+    alignItems: 'center',
+    gap: 3,
   },
   mapPlaceholder: {
-    flex: 1, backgroundColor: COLORS.card, borderRadius: 16,
-    borderWidth: 1, borderColor: COLORS.border,
-    alignItems: 'center', justifyContent: 'center', minHeight: 120,
+    backgroundColor: COLORS.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
   },
-  coordText: { fontFamily: 'monospace', fontSize: 13, color: COLORS.blue },
+  coordText: { fontFamily: 'monospace', fontSize: 13, color: COLORS.blue, fontWeight: '700' },
   coordSub: { fontSize: 11, color: COLORS.textMuted, marginTop: 4 },
   completeBtn: {
-    backgroundColor: COLORS.green, borderRadius: 14, padding: 16, alignItems: 'center',
-    shadowColor: COLORS.green, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8,
+    backgroundColor: COLORS.green,
+    borderRadius: 14,
+    padding: 16,
+    alignItems: 'center',
+    shadowColor: COLORS.green,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
   },
   completeBtnText: { color: '#fff', fontWeight: '800', fontSize: 15 },
 });

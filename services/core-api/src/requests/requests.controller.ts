@@ -25,10 +25,32 @@ export class CreateRequestDto {
 
   @IsOptional() @IsString()
   notes?: string;
+
+  @IsOptional() @IsString()
+  patientName?: string;
+
+  @IsOptional() @IsString()
+  patientPhone?: string;
+
+  @IsOptional() @IsString()
+  hospitalName?: string;
+
+  @IsOptional() @IsString()
+  hospitalAddress?: string;
+
+  @IsOptional() @IsString()
+  city?: string;
+
+  @IsOptional() @IsString()
+  state?: string;
+
+  @IsOptional() @IsString()
+  pincode?: string;
 }
 
 export class RespondDto {
   @IsIn(['ACCEPTED', 'REJECTED']) action: 'ACCEPTED' | 'REJECTED';
+  @IsOptional() @IsString() reason?: string;
 }
 
 @ApiTags('Requests')
@@ -68,7 +90,7 @@ export class RequestsController {
   @Post(':id/respond')
   @ApiOperation({ summary: 'Donor response' })
   respond(@Param('id') id: string, @Body() dto: RespondDto, @Request() req) {
-    return this.requestsService.respondToRequest(id, req.user.id, dto.action);
+    return this.requestsService.respondToRequest(id, req.user.id, dto.action, dto.reason);
   }
 
   @Patch(':id/cancel')

@@ -27,6 +27,13 @@ class CreateRequestDto {
     lng;
     unitsNeeded;
     notes;
+    patientName;
+    patientPhone;
+    hospitalName;
+    hospitalAddress;
+    city;
+    state;
+    pincode;
 }
 exports.CreateRequestDto = CreateRequestDto;
 __decorate([
@@ -59,14 +66,55 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], CreateRequestDto.prototype, "notes", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateRequestDto.prototype, "patientName", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateRequestDto.prototype, "patientPhone", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateRequestDto.prototype, "hospitalName", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateRequestDto.prototype, "hospitalAddress", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateRequestDto.prototype, "city", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateRequestDto.prototype, "state", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], CreateRequestDto.prototype, "pincode", void 0);
 class RespondDto {
     action;
+    reason;
 }
 exports.RespondDto = RespondDto;
 __decorate([
     (0, class_validator_1.IsIn)(['ACCEPTED', 'REJECTED']),
     __metadata("design:type", String)
 ], RespondDto.prototype, "action", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], RespondDto.prototype, "reason", void 0);
 let RequestsController = RequestsController_1 = class RequestsController {
     requestsService;
     logger = new common_1.Logger(RequestsController_1.name);
@@ -87,7 +135,7 @@ let RequestsController = RequestsController_1 = class RequestsController {
         return this.requestsService.getDonorResponsesForRequest(id);
     }
     respond(id, dto, req) {
-        return this.requestsService.respondToRequest(id, req.user.id, dto.action);
+        return this.requestsService.respondToRequest(id, req.user.id, dto.action, dto.reason);
     }
     cancel(id) {
         return this.requestsService.cancelRequest(id);

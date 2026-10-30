@@ -1,16 +1,50 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import AddDonorModal from './AddDonorModal';
+import EditDonorModal from './EditDonorModal';
+import { api } from '../lib.js';
 
-export default function DonorsPage({ donors, onDonorCreated }) {
+export default function DonorsPage({ donors = [], onDonorCreated, onDonorUpdated, onDonorDeleted }) {
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingDonor, setEditingDonor] = useState(null);
+  const [actionLoadingId, setActionLoadingId] = useState(null);
+
+  const handleToggleStatus = async (donor) => {
+    const nextStatus = donor.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    setActionLoadingId(donor.id);
+    try {
+      await api.updateDonor(donor.id, { status: nextStatus });
+      onDonorUpdated?.({ ...donor, status: nextStatus });
+    } catch (err) {
+      alert('Failed to update status: ' + (err.message || 'Unknown error'));
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleDelete = async (donor) => {
+    const confirmDelete = window.confirm(`Are you sure you want to remove donor node "${donor.name}" (${donor.blood_group}) from the matrix?`);
+    if (!confirmDelete) return;
+
+    setActionLoadingId(donor.id);
+    try {
+      await api.deleteDonor(donor.id);
+      onDonorDeleted?.(donor.id);
+    } catch (err) {
+      alert('Failed to remove donor: ' + (err.message || 'Unknown error'));
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const activeCount = donors.filter(d => d.status === 'ACTIVE').length;
 
   return (
     <>
       <header className="topbar">
         <div>
           <h2 className="topbar-title">Blood Donor Matrix</h2>
-          <p className="topbar-subtitle">Network status of authenticated responders — Mumbai Sector</p>
+          <p className="topbar-subtitle">Network status of authenticated responders — Global Scanning Sector</p>
         </div>
         <div className="flex items-center gap-4">
           <button 
@@ -20,7 +54,7 @@ export default function DonorsPage({ donors, onDonorCreated }) {
           >
             + ADD NEW DONOR
           </button>
-          <span className="blood-badge">{donors.length} ACTIVE NODES</span>
+          <span className="blood-badge">{activeCount} ACTIVE / {donors.length} TOTAL NODES</span>
         </div>
       </header>
 
@@ -31,10 +65,22 @@ export default function DonorsPage({ donors, onDonorCreated }) {
         />
       )}
 
+      {editingDonor && (
+        <EditDonorModal 
+          donor={editingDonor}
+          onClose={() => setEditingDonor(null)}
+          onUpdated={(updated) => {
+            onDonorUpdated?.(updated);
+            setEditingDonor(null);
+          }}
+        />
+      )}
+
       <div className="donor-grid">
         {donors.map((donor, i) => {
           const score = parseFloat(donor.ai_score || 0.5);
           const scoreClass = score >= 0.8 ? 'score-high' : score >= 0.6 ? 'score-mid' : 'score-low';
+          const isLoading = actionLoadingId === donor.id;
           
           return (
             <motion.div
@@ -43,7 +89,7 @@ export default function DonorsPage({ donors, onDonorCreated }) {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.05 }}
-              whileHover={{ y: -8, borderColor: 'rgba(255,255,255,0.2)' }}
+              whileHover={{ y: -6, borderColor: 'rgba(255,255,255,0.2)' }}
             >
               {donor.status === 'ACTIVE' && <div className="active-pulse" />}
               
@@ -77,13 +123,47 @@ export default function DonorsPage({ donors, onDonorCreated }) {
                   <div className="donor-stat-value" style={{ color: 'var(--green)' }}>{donor.total_accepted || '0'}</div>
                 </div>
                 <div className="donor-stat-box" style={{ textAlign: 'right' }}>
-                  <div className="donor-stat-label">Radius</div>
-                  <div className="donor-stat-value">3.2 km</div>
+                  <div className="donor-stat-label">Phone</div>
+                  <div className="donor-stat-value" style={{ fontSize: 11 }}>{donor.phone ? donor.phone.slice(-6) : 'VERIFIED'}</div>
                 </div>
               </div>
 
-              <div style={{ fontSize: 10, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', opacity: 0.5 }}>
+              <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 8, display: 'flex', alignItems: 'center', gap: 6, background: 'rgba(255,255,255,0.03)', padding: '6px 10px', borderRadius: '8px' }}>
+                <span style={{ textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+                  {donor.address ? `${donor.address}${donor.city ? `, ${donor.city}` : ''}` : donor.city ? donor.city : (donor.lat != null && donor.lng != null ? `GPS: ${Number(donor.lat).toFixed(3)}, ${Number(donor.lng).toFixed(3)}` : 'Location Pending')}
+                </span>
+              </div>
+
+              <div style={{ fontSize: 10, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', opacity: 0.5, marginTop: 4 }}>
                 NODE_UUID: {donor.id.substring(0, 8)}...
+              </div>
+
+              {/* Admin Tactical Action Controls */}
+              <div className="donor-card-actions">
+                <button 
+                  onClick={() => handleToggleStatus(donor)}
+                  disabled={isLoading}
+                  className={`donor-action-btn status-toggle ${donor.status === 'ACTIVE' ? 'active' : 'inactive'}`}
+                  title="Toggle responder availability status"
+                >
+                  <span>{donor.status === 'ACTIVE' ? 'SET INACTIVE' : 'ACTIVATE'}</span>
+                </button>
+                <button 
+                  onClick={() => setEditingDonor(donor)}
+                  disabled={isLoading}
+                  className="donor-action-btn edit"
+                  title="Modify donor node credentials"
+                >
+                  <span>EDIT</span>
+                </button>
+                <button 
+                  onClick={() => handleDelete(donor)}
+                  disabled={isLoading}
+                  className="donor-action-btn delete"
+                  title="Permanently remove donor from matrix"
+                >
+                  <span>DELETE</span>
+                </button>
               </div>
             </motion.div>
           );

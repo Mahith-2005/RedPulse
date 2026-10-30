@@ -6,6 +6,12 @@ export declare class RegisterDto {
     phone?: string;
     role: string;
     bloodGroup?: string;
+    lat?: number;
+    lng?: number;
+    address?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
 }
 export declare class LoginDto {
     email: string;
@@ -19,8 +25,17 @@ export declare class AuthController {
     private authService;
     constructor(authService: AuthService);
     register(dto: RegisterDto): Promise<{
+        success: boolean;
+        pendingApproval: boolean;
+        user: any;
+        message: string;
+        access_token?: undefined;
+    } | {
         access_token: string;
         user: any;
+        success?: undefined;
+        pendingApproval?: undefined;
+        message?: undefined;
     }>;
     login(dto: LoginDto): Promise<{
         access_token: string;
@@ -29,6 +44,8 @@ export declare class AuthController {
             email: any;
             name: any;
             role: any;
+            is_approved: any;
+            approval_status: any;
         };
     }>;
     loginHospital(dto: HospitalLoginDto): Promise<{

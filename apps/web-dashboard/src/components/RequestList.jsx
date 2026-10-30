@@ -1,26 +1,34 @@
 import { motion, AnimatePresence } from 'framer-motion'
 import { timeSince } from '../lib.js'
 
-export function RequestList({ requests, onSelect, selectedId }) {
+export function RequestList({ requests = [], onSelect, selectedId }) {
+  const safeRequests = Array.isArray(requests) ? requests : [];
   return (
     <div className="requests-list">
       <AnimatePresence>
-        {requests.length === 0 && (
+        {safeRequests.length === 0 && (
           <motion.div
             initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-            style={{ textAlign: 'center', padding: '32px', color: 'var(--text-muted)', fontSize: 13 }}
+            style={{ textAlign: 'center', padding: '40px 16px', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 600 }}
           >
-            No active requests
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8, opacity: 0.6 }}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="2" />
+                <path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14" />
+              </svg>
+            </div>
+            <div>All Sectors Nominal</div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4, fontWeight: 500 }}>No active emergency requests in this sector</div>
           </motion.div>
         )}
-        {requests.map((r, i) => (
+        {safeRequests.map((r, i) => (
           <motion.div
-            key={r.id}
+            key={r.id || i}
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
             transition={{ delay: i * 0.05 }}
-            className={`request-item ${r.urgency?.toLowerCase()}`}
+            className={`request-item ${r.urgency?.toLowerCase() || 'routine'}`}
             onClick={() => onSelect?.(r)}
             style={{ outline: selectedId === r.id ? '1px solid var(--red)' : 'none' }}
           >
@@ -31,14 +39,18 @@ export function RequestList({ requests, onSelect, selectedId }) {
               </div>
               <span className={`status-chip status-${r.status}`}>
                 {r.status === 'MATCHING' && <span className="animate-blink">●</span>}
-                {r.status}
+                {r.status === 'MATCHED' ? `DONOR ASSIGNED` : r.status}
               </span>
             </div>
             <div className="request-meta">
               <div className="truncate">{r.hospital_name || 'Unknown Hospital'}</div>
-              <div className="flex justify-between mt-2" style={{ fontSize: 11 }}>
+              <div className="flex justify-between mt-2" style={{ fontSize: 11, flexWrap: 'wrap', gap: 4 }}>
                 <span>Created {timeSince(r.created_at)}</span>
-                {r.donor_name && <span style={{ color: 'var(--blue)' }}>→ {r.donor_name}</span>}
+                {r.donor_name && (
+                  <span style={{ color: 'var(--green)', fontWeight: 800 }}>
+                    ✓ Responder: {r.donor_name} {r.donor_blood_group ? `(${r.donor_blood_group})` : ''}
+                  </span>
+                )}
               </div>
             </div>
           </motion.div>
@@ -48,10 +60,11 @@ export function RequestList({ requests, onSelect, selectedId }) {
   )
 }
 
-export function DonorResponseList({ responses }) {
+export function DonorResponseList({ responses = [] }) {
+  const safeResponses = Array.isArray(responses) ? responses : [];
   return (
     <div className="donor-list">
-      {responses.map((r, i) => {
+      {safeResponses.map((r, i) => {
         const score = parseFloat(r.ai_score || 0)
         const scoreClass = score >= 0.75 ? 'score-high' : score >= 0.5 ? 'score-mid' : 'score-low'
         return (

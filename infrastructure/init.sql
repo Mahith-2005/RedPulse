@@ -28,7 +28,11 @@ CREATE TABLE IF NOT EXISTS hospitals (
   lng DOUBLE PRECISION NOT NULL,
   location GEOGRAPHY(POINT, 4326),
   contact_phone VARCHAR(20),
+  city VARCHAR(100),
+  state VARCHAR(100),
+  pincode VARCHAR(20),
   blood_stock JSONB DEFAULT '{"A+":0,"A-":0,"B+":0,"B-":0,"AB+":0,"AB-":0,"O+":0,"O-":0}',
+  blood_stock_reserved JSONB DEFAULT '{}',
   created_at TIMESTAMP DEFAULT NOW(),
   updated_at TIMESTAMP DEFAULT NOW()
 );
@@ -41,6 +45,12 @@ CREATE TABLE IF NOT EXISTS donors (
   lat DOUBLE PRECISION,
   lng DOUBLE PRECISION,
   location GEOGRAPHY(POINT, 4326),
+  address TEXT,
+  city VARCHAR(100),
+  state VARCHAR(100),
+  pincode VARCHAR(20),
+  location_source VARCHAR(20) DEFAULT 'MANUAL', -- GPS | MANUAL
+  location_updated_at TIMESTAMP DEFAULT NOW(),
   last_donation_date DATE,
   status VARCHAR(20) DEFAULT 'INACTIVE', -- ACTIVE | INACTIVE | SUSPENDED
   fcm_token TEXT, -- For push notifications (fallback only in local)
@@ -58,12 +68,22 @@ CREATE TABLE IF NOT EXISTS donors (
 CREATE TABLE IF NOT EXISTS requests (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   hospital_id UUID REFERENCES hospitals(id) ON DELETE CASCADE,
+  patient_name VARCHAR(255),
+  patient_phone VARCHAR(20),
+  hospital_name VARCHAR(255),
+  hospital_address TEXT,
+  city VARCHAR(100),
+  state VARCHAR(100),
+  pincode VARCHAR(20),
   blood_group VARCHAR(5) NOT NULL,
   urgency VARCHAR(20) NOT NULL DEFAULT 'HIGH', -- CRITICAL | HIGH | NORMAL
   lat DOUBLE PRECISION NOT NULL,
   lng DOUBLE PRECISION NOT NULL,
   location GEOGRAPHY(POINT, 4326),
   units_needed INTEGER DEFAULT 1,
+  fulfilled_stock_units INTEGER DEFAULT 0,
+  remaining_donor_units INTEGER DEFAULT 0,
+  fulfilled_hospitals JSONB DEFAULT '[]',
   notes TEXT,
   status VARCHAR(20) DEFAULT 'PENDING', -- PENDING | MATCHING | MATCHED | FULFILLED | CANCELLED
   current_radius_km DOUBLE PRECISION DEFAULT 3,
@@ -71,6 +91,19 @@ CREATE TABLE IF NOT EXISTS requests (
   created_at TIMESTAMP DEFAULT NOW(),
   updated_at TIMESTAMP DEFAULT NOW(),
   fulfilled_at TIMESTAMP
+);
+
+-- Stock transactions audit log
+CREATE TABLE IF NOT EXISTS stock_transactions (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  hospital_id UUID REFERENCES hospitals(id) ON DELETE CASCADE,
+  blood_group VARCHAR(5) NOT NULL,
+  quantity INTEGER NOT NULL,
+  transaction_type VARCHAR(30) NOT NULL, -- RESTOCK | ADJUSTMENT | RESERVE | RELEASE | EMERGENCY_FULFILL
+  reference_id UUID,
+  notes TEXT,
+  created_at TIMESTAMP DEFAULT NOW(),
+  created_by VARCHAR(255)
 );
 
 -- Donor responses to requests

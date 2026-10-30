@@ -62,9 +62,9 @@ let DonorsService = class DonorsService {
     async updateScore(donorId, score) {
         await this.db.query(`UPDATE donors SET ai_score=$1 WHERE id=$2`, [score, donorId]);
     }
-    async recordResponse(donorId, requestId, action, responseTimeSec) {
-        await this.db.query(`UPDATE donor_responses SET action=$1, responded_at=NOW(), response_time_seconds=$2
-       WHERE donor_id=$3 AND request_id=$4`, [action, responseTimeSec, donorId, requestId]);
+    async recordResponse(donorId, requestId, action, responseTimeSec, reason) {
+        await this.db.query(`UPDATE donor_responses SET action=$1, responded_at=NOW(), response_time_seconds=$2, reason=$3
+       WHERE donor_id=$4 AND request_id=$5`, [action, responseTimeSec, reason || null, donorId, requestId]);
         if (action === 'ACCEPTED') {
             await this.db.query(`UPDATE donors SET total_accepted = total_accepted + 1,
          avg_response_time_seconds = (avg_response_time_seconds * total_accepted + $1) / (total_accepted + 1)
@@ -90,6 +90,80 @@ let DonorsService = class DonorsService {
          AND (d.last_donation_date IS NULL OR d.last_donation_date < NOW() - INTERVAL '90 days')
        ORDER BY distance_km ASC`, [lat, lng, radiusM, bloodGroups]);
         return res.rows;
+    }
+    async updateDonor(id, dto) {
+        const donorRes = await this.db.query('SELECT user_id FROM donors WHERE id=$1', [id]);
+        if (!donorRes.rows.length)
+            return null;
+        const userId = donorRes.rows[0].user_id;
+        if (dto.name || dto.phone) {
+            const userUpdates = [];
+            const userParams = [];
+            if (dto.name) {
+                userParams.push(dto.name);
+                userUpdates.push(`name=$${userParams.length}`);
+            }
+            if (dto.phone) {
+                userParams.push(dto.phone);
+                userUpdates.push(`phone=$${userParams.length}`);
+            }
+            userParams.push(userId);
+            await this.db.query(`UPDATE users SET ${userUpdates.join(', ')}, updated_at=NOW() WHERE id=$${userParams.length}`, userParams);
+        }
+        const donorUpdates = [];
+        const donorParams = [];
+        if (dto.bloodGroup) {
+            donorParams.push(dto.bloodGroup);
+            donorUpdates.push(`blood_group=$${donorParams.length}`);
+        }
+        if (dto.status) {
+            donorParams.push(dto.status);
+            donorUpdates.push(`status=$${donorParams.length}`);
+        }
+        if (dto.address !== undefined) {
+            donorParams.push(dto.address);
+            donorUpdates.push(`address=$${donorParams.length}`);
+        }
+        if (dto.city !== undefined) {
+            donorParams.push(dto.city);
+            donorUpdates.push(`city=$${donorParams.length}`);
+        }
+        if (dto.state !== undefined) {
+            donorParams.push(dto.state);
+            donorUpdates.push(`state=$${donorParams.length}`);
+        }
+        if (dto.pincode !== undefined) {
+            donorParams.push(dto.pincode);
+            donorUpdates.push(`pincode=$${donorParams.length}`);
+        }
+        if (dto.locationSource) {
+            donorParams.push(dto.locationSource);
+            donorUpdates.push(`location_source=$${donorParams.length}`);
+        }
+        if (dto.lat !== undefined && dto.lng !== undefined) {
+            donorParams.push(dto.lat);
+            donorUpdates.push(`lat=$${donorParams.length}`);
+            donorParams.push(dto.lng);
+            donorUpdates.push(`lng=$${donorParams.length}`);
+            donorUpdates.push(`location=ST_MakePoint(${dto.lng}, ${dto.lat})::geography`);
+            donorUpdates.push(`location_updated_at=NOW()`);
+        }
+        if (donorUpdates.length) {
+            donorParams.push(id);
+            await this.db.query(`UPDATE donors SET ${donorUpdates.join(', ')}, updated_at=NOW() WHERE id=$${donorParams.length}`, donorParams);
+        }
+        return this.findById(id);
+    }
+    async deleteDonor(id) {
+        const donorRes = await this.db.query('SELECT user_id FROM donors WHERE id=$1', [id]);
+        if (donorRes.rows.length) {
+            const userId = donorRes.rows[0].user_id;
+            await this.db.query('DELETE FROM donors WHERE id=$1', [id]);
+            if (userId) {
+                await this.db.query('DELETE FROM users WHERE id=$1', [userId]);
+            }
+        }
+        return { success: true, id };
     }
 };
 exports.DonorsService = DonorsService;

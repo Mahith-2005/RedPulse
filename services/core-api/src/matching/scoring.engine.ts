@@ -21,6 +21,13 @@ export function getCompatibleDonorGroups(recipientGroup: string): string[] {
 }
 
 /**
+ * Check if a donor blood group is compatible for a recipient
+ */
+export function isBloodCompatible(donorGroup: string, recipientGroup: string): boolean {
+  return getCompatibleDonorGroups(recipientGroup).includes(donorGroup);
+}
+
+/**
  * AI-inspired scoring model for donor prioritization (0–1 scale)
  * Weights:
  *   35% — Distance (closer = higher score)

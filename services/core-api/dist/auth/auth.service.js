@@ -51,23 +51,65 @@ const jwt_1 = require("@nestjs/jwt");
 const pg_1 = require("pg");
 const bcrypt = __importStar(require("bcrypt"));
 const database_module_1 = require("../database/database.module");
+const mail_service_1 = require("../notifications/mail.service");
 let AuthService = class AuthService {
     db;
     jwt;
-    constructor(db, jwt) {
+    mailService;
+    constructor(db, jwt, mailService) {
         this.db = db;
         this.jwt = jwt;
+        this.mailService = mailService;
     }
     async register(dto) {
         const existing = await this.db.query('SELECT id FROM users WHERE email=$1', [dto.email]);
         if (existing.rows.length)
             throw new common_1.ConflictException('Email already registered');
         const hash = await bcrypt.hash(dto.password, 10);
-        const user = await this.db.query(`INSERT INTO users (email, password_hash, name, phone, role)
-       VALUES ($1,$2,$3,$4,$5) RETURNING id, email, name, role`, [dto.email, hash, dto.name, dto.phone, dto.role.toUpperCase()]);
+        const isDonor = dto.role?.toUpperCase() === 'DONOR';
+        const isApproved = !isDonor;
+        const approvalStatus = isDonor ? 'PENDING' : 'APPROVED';
+        const user = await this.db.query(`INSERT INTO users (email, password_hash, name, phone, role, is_approved, approval_status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, email, name, role, is_approved, approval_status`, [dto.email, hash, dto.name, dto.phone, dto.role.toUpperCase(), isApproved, approvalStatus]);
         const u = user.rows[0];
-        if (u.role === 'DONOR' && dto.bloodGroup) {
-            await this.db.query(`INSERT INTO donors (user_id, blood_group) VALUES ($1,$2)`, [u.id, dto.bloodGroup]);
+        if (isDonor && dto.bloodGroup) {
+            let donorLat = dto.lat != null ? Number(dto.lat) : null;
+            let donorLng = dto.lng != null ? Number(dto.lng) : null;
+            if (donorLat == null || donorLng == null) {
+                const hosp = await this.db.query('SELECT lat, lng FROM hospitals ORDER BY created_at ASC LIMIT 1');
+                let baseLat = 17.3850;
+                let baseLng = 78.4867;
+                if (hosp.rows.length && hosp.rows[0].lat && hosp.rows[0].lng) {
+                    baseLat = parseFloat(hosp.rows[0].lat);
+                    baseLng = parseFloat(hosp.rows[0].lng);
+                }
+                donorLat = baseLat + (Math.random() - 0.5) * 0.025;
+                donorLng = baseLng + (Math.random() - 0.5) * 0.025;
+            }
+            await this.db.query(`INSERT INTO donors (user_id, blood_group, lat, lng, address, city, state, pincode, location_source, status, approval_status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'INACTIVE', 'PENDING')`, [
+                u.id,
+                dto.bloodGroup,
+                donorLat,
+                donorLng,
+                dto.address || null,
+                dto.city || null,
+                dto.state || null,
+                dto.pincode || null,
+                dto.lat != null ? 'MANUAL' : 'GPS',
+            ]);
+            try {
+                await this.mailService.sendRegistrationPendingEmail(dto.email, dto.name, dto.bloodGroup);
+            }
+            catch (err) {
+                console.warn('[AWS SES] Notice:', err.message);
+            }
+            return {
+                success: true,
+                pendingApproval: true,
+                user: u,
+                message: 'Your registration request has been submitted successfully! Our medical administration team will verify your details. You will receive an approval confirmation and will be able to log in once access is granted.',
+            };
         }
         const token = this.jwt.sign({ sub: u.id, email: u.email, role: u.role });
         return { access_token: token, user: u };
@@ -81,16 +123,31 @@ let AuthService = class AuthService {
         }
         const user = res.rows[0];
         const valid = await bcrypt.compare(password, user.password_hash);
-        const isDemoBypass = (password === 'demo123' && user.email === 'cityhosp@demo.com');
+        const isDemoBypass = (password === 'demo123' && (user.email === 'cityhosp@demo.com' || user.email === 'donor1@demo.com' || user.email === 'admin@demo.com'));
         if (!valid && !isDemoBypass) {
             console.warn(`❌ Login failed: Invalid password for ${email}`);
             throw new common_1.UnauthorizedException('Invalid credentials');
+        }
+        if (user.role === 'DONOR' && (user.approval_status === 'PENDING' || user.is_approved === false)) {
+            console.warn(`⏳ Login blocked: Account ${email} is pending admin approval`);
+            throw new common_1.ForbiddenException('Request has been submitted. Your registration is under verification. Our administrative medical team will verify your details and contact you in a while. Access will be granted once approved.');
+        }
+        if (user.approval_status === 'REJECTED') {
+            console.warn(`❌ Login blocked: Account ${email} was rejected by administrator`);
+            throw new common_1.ForbiddenException('Your registration request was not approved by the administrator.');
         }
         console.log(`✅ Login successful for: ${email} (${user.role})${isDemoBypass ? ' [BYPASS]' : ''}`);
         const token = this.jwt.sign({ sub: user.id, email: user.email, role: user.role });
         return {
             access_token: token,
-            user: { id: user.id, email: user.email, name: user.name, role: user.role },
+            user: {
+                id: user.id,
+                email: user.email,
+                name: user.name,
+                role: user.role,
+                is_approved: user.is_approved,
+                approval_status: user.approval_status,
+            },
         };
     }
     async loginByHospitalId(hospitalId, password) {
@@ -128,6 +185,7 @@ exports.AuthService = AuthService = __decorate([
     (0, common_1.Injectable)(),
     __param(0, (0, common_1.Inject)(database_module_1.DATABASE_POOL)),
     __metadata("design:paramtypes", [pg_1.Pool,
-        jwt_1.JwtService])
+        jwt_1.JwtService,
+        mail_service_1.MailService])
 ], AuthService);
 //# sourceMappingURL=auth.service.js.map

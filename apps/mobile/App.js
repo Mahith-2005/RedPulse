@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, ActivityIndicator, Alert } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -7,36 +8,37 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { io } from 'socket.io-client';
 import Constants from 'expo-constants';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Ionicons } from '@expo/vector-icons';
+
 import { AppContext } from './src/context/AppContext';
+import { api, setApiBaseUrl, setAuthToken } from './src/api';
+import { COLORS } from './src/theme';
+
 import HomeScreen from './src/screens/HomeScreen';
+import BloodStockScreen from './src/screens/BloodStockScreen';
+import RequestBloodScreen from './src/screens/RequestBloodScreen';
+import AIAssistantScreen from './src/screens/AIAssistantScreen';
+import ProfileScreen from './src/screens/ProfileScreen';
 import EmergencyAlertScreen from './src/screens/EmergencyAlertScreen';
 import TrackingScreen from './src/screens/TrackingScreen';
-import ProfileScreen from './src/screens/ProfileScreen';
-import RequestBloodScreen from './src/screens/RequestBloodScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import IndustrialBackground from './src/components/IndustrialBackground';
-import { Ionicons } from '@expo/vector-icons';
-import { View, Text, ActivityIndicator, Alert } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { COLORS } from './src/theme';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
-const debuggerHost = Constants.expoConfig?.hostUri || '';
-const host = debuggerHost.split(':')[0] || 'localhost';
-
-// Final stable tunnel URL (Local IP for Wi-Fi / LTE fallback)
-const INITIAL_TUNNEL_URL = 'http://192.168.29.113:3001';
-
-console.log('📱 App started with Initial Tunnel URL:', INITIAL_TUNNEL_URL);
+// Determine dynamic host with fallback to local Wi-Fi IP
+const hostUri = Constants.expoConfig?.hostUri || '';
+const detectedHost = hostUri.split(':')[0] || '192.168.29.113';
+const DEFAULT_SERVER_URL = `http://${detectedHost}:3001`;
 
 function TabIcon({ name, focused }) {
   return (
-    <Ionicons 
-      name={focused ? name : `${name}-outline`} 
-      size={22} 
-      color={focused ? COLORS.red : COLORS.textMuted} 
+    <Ionicons
+      name={focused ? name : `${name}-outline`}
+      size={21}
+      color={focused ? COLORS.red : COLORS.textMuted}
     />
   );
 }
@@ -50,11 +52,11 @@ function MainTabs() {
           backgroundColor: COLORS.surface,
           borderTopColor: COLORS.border,
           borderTopWidth: 1,
-          paddingBottom: 8,
+          paddingBottom: 6,
           paddingTop: 6,
-          height: 64,
+          height: 60,
         },
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '600', color: COLORS.textSecondary },
+        tabBarLabelStyle: { fontSize: 10, fontWeight: '700', letterSpacing: 0.2 },
         tabBarActiveTintColor: COLORS.red,
         tabBarInactiveTintColor: COLORS.textMuted,
       }}
@@ -62,17 +64,42 @@ function MainTabs() {
       <Tab.Screen
         name="Home"
         component={HomeScreen}
-        options={{ tabBarIcon: ({ focused }) => <TabIcon name="shield-checkmark" focused={focused} />, tabBarLabel: 'Home' }}
+        options={{
+          tabBarIcon: ({ focused }) => <TabIcon name="shield-checkmark" focused={focused} />,
+          tabBarLabel: 'Home',
+        }}
+      />
+      <Tab.Screen
+        name="Stock"
+        component={BloodStockScreen}
+        options={{
+          tabBarIcon: ({ focused }) => <TabIcon name="water" focused={focused} />,
+          tabBarLabel: 'Blood Stock',
+        }}
       />
       <Tab.Screen
         name="Request"
         component={RequestBloodScreen}
-        options={{ tabBarIcon: ({ focused }) => <TabIcon name="pulse" focused={focused} />, tabBarLabel: 'Emergency' }}
+        options={{
+          tabBarIcon: ({ focused }) => <TabIcon name="pulse" focused={focused} />,
+          tabBarLabel: 'Emergency',
+        }}
+      />
+      <Tab.Screen
+        name="AI"
+        component={AIAssistantScreen}
+        options={{
+          tabBarIcon: ({ focused }) => <TabIcon name="chatbox-ellipses" focused={focused} />,
+          tabBarLabel: 'Redplus AI',
+        }}
       />
       <Tab.Screen
         name="Profile"
         component={ProfileScreen}
-        options={{ tabBarIcon: ({ focused }) => <TabIcon name="person" focused={focused} />, tabBarLabel: 'Profile' }}
+        options={{
+          tabBarIcon: ({ focused }) => <TabIcon name="person" focused={focused} />,
+          tabBarLabel: 'Profile',
+        }}
       />
     </Tab.Navigator>
   );
@@ -84,137 +111,166 @@ export default function App() {
   const [socket, setSocket] = useState(null);
   const [pendingAlert, setPendingAlert] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [apiBase, setApiBase] = useState(`${INITIAL_TUNNEL_URL}/api`);
-  const [socketUrl, setSocketUrl] = useState(INITIAL_TUNNEL_URL);
+  const [serverUrl, setServerUrl] = useState(DEFAULT_SERVER_URL);
+  const [apiBase, setApiBase] = useState(`${DEFAULT_SERVER_URL}/api`);
   const navRef = useRef(null);
 
+  // Initialize API and load saved config + persistent session
+  useEffect(() => {
+    async function initApp() {
+      try {
+        // 1. Load saved server URL
+        const savedUrl = await AsyncStorage.getItem('rp_api_base');
+        const activeUrl = savedUrl || DEFAULT_SERVER_URL;
+        setServerUrl(activeUrl);
+        const activeApiBase = activeUrl.endsWith('/api') ? activeUrl : `${activeUrl}/api`;
+        setApiBase(activeApiBase);
+        setApiBaseUrl(activeApiBase);
+
+        // 2. Load saved authentication session
+        const savedSession = await AsyncStorage.getItem('rp_auth_session');
+        if (savedSession) {
+          const session = JSON.parse(savedSession);
+          if (session?.token && session?.user) {
+            setUser(session.user);
+            setAuthToken(session.token);
+
+            // If user is donor, load donor profile
+            if (session.user.role === 'DONOR') {
+              loadDonorProfile(session.token);
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('Init error:', err.message);
+      } finally {
+        setLoading(false);
+      }
+    }
+    initApp();
+  }, []);
+
   async function updateApiBase(newUrl) {
-    if (!newUrl) return;
+    if (!newUrl) return false;
     try {
-      const formattedUrl = newUrl.endsWith('/') ? newUrl.slice(0, -1) : newUrl;
-      const cleanUrl = formattedUrl.endsWith('/api') ? formattedUrl.slice(0, -4) : formattedUrl;
+      const formatted = newUrl.endsWith('/') ? newUrl.slice(0, -1) : newUrl;
+      const cleanUrl = formatted.endsWith('/api') ? formatted.slice(0, -4) : formatted;
       const finalApiBase = `${cleanUrl}/api`;
-      
+
       await AsyncStorage.setItem('rp_api_base', cleanUrl);
+      setServerUrl(cleanUrl);
       setApiBase(finalApiBase);
-      setSocketUrl(cleanUrl);
-      
-      // Refresh socket if connected
+      setApiBaseUrl(finalApiBase);
+
       if (socket) {
         socket.disconnect();
         const newSock = io(cleanUrl, { transports: ['websocket', 'polling'] });
         setSocket(newSock);
       }
-      
       return true;
-    } catch (e) {
-      Alert.alert('Settings Error', 'Failed to save new URL');
+    } catch {
+      Alert.alert('Settings Error', 'Failed to save server URL');
       return false;
     }
   }
 
-  useEffect(() => {
-    async function loadConfig() {
-      // SAFE MODE: Bypass discovery and use stable defaults immediately
-      try {
-        const savedApi = await AsyncStorage.getItem('api_base_url');
-        const savedSocket = await AsyncStorage.getItem('socket_url');
-        setApiBase(savedApi || `${INITIAL_TUNNEL_URL}/api`);
-        setSocketUrl(savedSocket || INITIAL_TUNNEL_URL);
-      } catch (e) {
-        console.error('Config Error');
-      } finally {
-        setTimeout(() => setLoading(false), 500);
-      }
-    }
-    loadConfig();
-  }, []);
-
   async function login(email, password) {
-    let res;
-    try {
-      res = await fetch(`${apiBase}/auth/login`, {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'bypass-tunnel-reminder': 'true'
-        },
-        body: JSON.stringify({ email, password }),
-      });
-    } catch (netErr) {
-      throw new Error('Cannot reach server. Check your internet connection.');
+    const data = await api.login(email, password);
+    const token = data.access_token;
+    const userData = { ...data.user, token };
+
+    setUser(userData);
+    setAuthToken(token);
+    await AsyncStorage.setItem('rp_auth_session', JSON.stringify({ user: userData, token }));
+
+    if (userData.role === 'DONOR') {
+      await loadDonorProfile(token);
     }
-    const text = await res.text();
-    let data;
-    try { data = JSON.parse(text); } catch { throw new Error('Server error: ' + text.substring(0, 120)); }
-    if (!res.ok) throw new Error(data?.message || 'Invalid credentials');
-    setUser({ ...data.user, token: data.access_token });
     return data;
   }
 
   async function register(payload) {
-    let res;
-    try {
-      res = await fetch(`${apiBase}/auth/register`, {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'bypass-tunnel-reminder': 'true'
-        },
-        body: JSON.stringify(payload),
-      });
-    } catch (netErr) {
-      throw new Error('Cannot reach server. Check your internet connection.');
+    const data = await api.register(payload);
+    const token = data.access_token;
+    const userData = { ...data.user, token };
+
+    setUser(userData);
+    setAuthToken(token);
+    await AsyncStorage.setItem('rp_auth_session', JSON.stringify({ user: userData, token }));
+
+    if (userData.role === 'DONOR') {
+      await loadDonorProfile(token);
     }
-    const text = await res.text();
-    let data;
-    try { data = JSON.parse(text); } catch { throw new Error('Server error: ' + text.substring(0, 120)); }
-    if (!res.ok) throw new Error(data?.message || 'Registration failed');
-    setUser({ ...data.user, token: data.access_token });
     return data;
   }
 
-  async function loadDonorProfile(token, userId) {
+  async function logout() {
     try {
-      const res = await fetch(`${apiBase}/donors/me`, {
-        headers: { 
-          Authorization: `Bearer ${token}`,
-          'bypass-tunnel-reminder': 'true'
-        },
-      });
-      if (res.ok) setDonor(await res.json());
+      await AsyncStorage.removeItem('rp_auth_session');
     } catch {}
+    setUser(null);
+    setDonor(null);
+    setAuthToken(null);
+    if (socket) socket.disconnect();
   }
 
-  useEffect(() => {
-    setLoading(false);
-  }, []);
+  async function loadDonorProfile(token) {
+    try {
+      const donorData = await api.getDonorMe();
+      if (donorData && !donorData.statusCode) {
+        setDonor(donorData);
+      }
+    } catch (err) {
+      console.warn('Failed to load donor profile:', err.message);
+    }
+  }
 
+  // Socket setup
   useEffect(() => {
     if (!user) return;
-    const sock = io(socketUrl, { transports: ['websocket', 'polling'] });
+    const sock = io(serverUrl, { transports: ['websocket', 'polling'] });
+
     sock.on('connect', () => {
       if (donor?.id) sock.emit('join_donor', { donorId: donor.id });
     });
-    sock.on('emergency_alert', (data) => {
+
+    sock.on('emergency_alert', data => {
       setPendingAlert(data);
       navRef.current?.navigate('Alert', { alert: data });
     });
+
     sock.on('REQUEST_FILLED', () => setPendingAlert(null));
+
     setSocket(sock);
     return () => sock.disconnect();
-  }, [user, donor]);
+  }, [user, donor, serverUrl]);
 
   const contextValue = {
-    user, setUser, donor, setDonor, socket,
-    pendingAlert, setPendingAlert,
-    apiBase, updateApiBase,
-    login, register, loadDonorProfile,
+    user,
+    setUser,
+    donor,
+    setDonor,
+    socket,
+    pendingAlert,
+    setPendingAlert,
+    apiBase,
+    updateApiBase,
+    login,
+    register,
+    logout,
+    loadDonorProfile,
   };
 
   if (loading) {
     return (
-      <View style={{ flex: 1, backgroundColor: COLORS.base, alignItems: 'center', justifyContent: 'center' }}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: COLORS.base,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
         <ActivityIndicator color={COLORS.red} size="large" />
       </View>
     );

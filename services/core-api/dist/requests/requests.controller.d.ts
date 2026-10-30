@@ -7,9 +7,17 @@ export declare class CreateRequestDto {
     lng: number;
     unitsNeeded?: number;
     notes?: string;
+    patientName?: string;
+    patientPhone?: string;
+    hospitalName?: string;
+    hospitalAddress?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
 }
 export declare class RespondDto {
     action: 'ACCEPTED' | 'REJECTED';
+    reason?: string;
 }
 export declare class RequestsController {
     private requestsService;
@@ -21,9 +29,10 @@ export declare class RequestsController {
     getResponses(id: string): Promise<any[]>;
     respond(id: string, dto: RespondDto, req: any): Promise<{
         success: boolean;
-        action: "ACCEPTED" | "REJECTED";
+        action: "REJECTED" | "ACCEPTED";
         requestId: string;
         donorId: any;
+        reason: string | undefined;
     }>;
     cancel(id: string): Promise<{
         success: boolean;
